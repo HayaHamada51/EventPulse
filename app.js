@@ -56,7 +56,9 @@ app.get("/api-docs/swagger.json", (req, res) => {
 
 app.use(
   "/api-docs",
-  swaggerUi.serve,
+  swaggerUi.serveFiles(swaggerDocument, {
+    customSiteTitle: "EventPulse API Documentation",
+  }),
   swaggerUi.setup(swaggerDocument, {
     explorer: true,
   })
