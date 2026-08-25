@@ -1,0 +1,176 @@
+require("dotenv").config();
+
+const http = require("http");
+const express = require("express");
+const morgan = require("morgan");
+const mongoSanitize = require("express-mongo-sanitize");
+const { Server } = require("socket.io");
+
+const connectDB = require("./config/db");
+
+const authRoutes = require("./routes/authRoutes");
+const eventRoutes = require("./routes/eventRoutes");
+const categoryRoutes = require("./routes/categoryRoutes");
+const registrationRoutes = require("./routes/registrationRoutes");
+const messageRoutes = require("./routes/messageRoutes");
+const announcementRoutes = require("./routes/announcementRoutes");
+
+const errorMiddleware = require("./middleware/errorMiddleware");
+
+const app = express();
+
+// =========================
+// Middleware
+// =========================
+
+app.use(morgan("dev"));
+
+app.use(express.json());
+
+// Express 5 makes req.query read-only.
+// Make it writable for express-mongo-sanitize.
+app.use((req, res, next) => {
+  Object.defineProperty(req, "query", {
+    value: req.query,
+    writable: true,
+    configurable: true,
+    enumerable: true,
+  });
+
+  next();
+});
+
+// Prevent MongoDB injection
+app.use(mongoSanitize());
+
+// =========================
+// HTTP Server
+// =========================
+
+const httpServer = http.createServer(app);
+
+// =========================
+// Socket.io
+// =========================
+
+const io = new Server(httpServer, {
+  cors: {
+    origin: "*",
+  },
+});
+
+// Make io available inside controllers
+app.set("io", io);
+
+// =========================
+// Socket.io Connections
+// =========================
+
+io.on("connection", (socket) => {
+  console.log("Socket connected:", socket.id);
+
+  // Join event room
+  socket.on("join-event", (eventId) => {
+    if (!eventId) {
+      return;
+    }
+
+    socket.join(eventId);
+
+    console.log(
+      `Socket ${socket.id} joined event room: ${eventId}`
+    );
+  });
+
+  // Disconnect
+  socket.on("disconnect", () => {
+    console.log("Socket disconnected:", socket.id);
+  });
+});
+
+// =========================
+// Routes
+// =========================
+
+app.use("/api/auth", authRoutes);
+
+app.use("/api/events", eventRoutes);
+
+app.use("/api/categories", categoryRoutes);
+
+app.use("/api/registrations", registrationRoutes);
+
+app.use("/api/messages", messageRoutes);
+
+app.use("/api/announcements", announcementRoutes);
+
+// =========================
+// Home Route
+// =========================
+
+app.get("/", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "EventPulse API is running",
+  });
+});
+
+// =========================
+// 404 Handler
+// =========================
+
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "Route not found",
+  });
+});
+
+// =========================
+// Global Error Handler
+// MUST BE LAST
+// =========================
+
+app.use(errorMiddleware);
+
+// =========================
+// Start Server
+// =========================
+
+const PORT = process.env.PORT || 4000;
+
+const startServer = async () => {
+  try {
+    await connectDB();
+
+    httpServer.listen(PORT, () => {
+      console.log(`Server is running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("Failed to start server:");
+    console.error(error.message);
+
+    process.exit(1);
+  }
+};
+
+// =========================
+// Only start server directly
+// =========================
+// When running:
+// npm run dev
+// the server starts normally.
+//
+// When running Jest:
+// require("./server")
+// the server does NOT start automatically.
+
+if (require.main === module) {
+  startServer();
+}
+
+// =========================
+// Export app for Supertest
+// =========================
+
+module.exports = app;
