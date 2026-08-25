@@ -102,6 +102,31 @@ io.on("connection", (socket) => {
 });
 
 // =========================
+// Database Connection
+// =========================
+// Important for Vercel/serverless.
+//
+// When Vercel loads app.js, require.main !== module,
+// so startServer() is not executed.
+// Therefore the database connection must be ensured
+// before handling API requests.
+
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error("Database connection error:");
+    console.error(error.message);
+
+    return res.status(503).json({
+      status: "fail",
+      message: "Database connection failed",
+    });
+  }
+});
+
+// =========================
 // Health Check
 // =========================
 
@@ -109,13 +134,10 @@ app.get("/health", async (req, res) => {
   let databaseStatus = "disconnected";
 
   try {
-    // If MongoDB is not connected, try to connect
-    if (mongoose.connection.readyState !== 1) {
-      await connectDB();
-    }
-
-    // Check that MongoDB is responding
-    if (mongoose.connection.readyState === 1 && mongoose.connection.db) {
+    if (
+      mongoose.connection.readyState === 1 &&
+      mongoose.connection.db
+    ) {
       await mongoose.connection.db.admin().ping();
       databaseStatus = "connected";
     }
@@ -200,20 +222,23 @@ const startServer = async () => {
 // =========================
 // Only start server directly
 // =========================
-// When running:
-// npm run dev
-// the server starts normally.
 //
-// When running Jest:
+// Local development:
+// npm run dev
+//
+// Jest:
 // require("./app")
-// the server does NOT start automatically.
+// does NOT start the HTTP server.
+//
+// Vercel:
+// imports app.js as a serverless application.
 
 if (require.main === module) {
   startServer();
 }
 
 // =========================
-// Export app for Supertest
+// Export app
 // =========================
 
 module.exports = app;
