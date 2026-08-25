@@ -50,11 +50,11 @@ app.use(mongoSanitize());
 // Swagger Documentation
 // =========================
 
-app.use(
-  "/api-docs",
-  swaggerUi.serve,
-  swaggerUi.setup(swaggerDocument)
-);
+// Swagger UI
+app.use("/api-docs", swaggerUi.serve);
+
+app.get("/api-docs", swaggerUi.setup(swaggerDocument));
+app.get("/api-docs/", swaggerUi.setup(swaggerDocument));
 
 // =========================
 // HTTP Server
@@ -104,12 +104,11 @@ io.on("connection", (socket) => {
 // =========================
 // Database Connection
 // =========================
+
 // Important for Vercel/serverless.
 //
-// When Vercel loads app.js, require.main !== module,
-// so startServer() is not executed.
-// Therefore the database connection must be ensured
-// before handling API requests.
+// Vercel imports app.js without running startServer(),
+// so the database connection is ensured before requests.
 
 app.use(async (req, res, next) => {
   try {
@@ -222,7 +221,7 @@ const startServer = async () => {
 // =========================
 // Only start server directly
 // =========================
-//
+
 // Local development:
 // npm run dev
 //
