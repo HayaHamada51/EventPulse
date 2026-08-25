@@ -1,7 +1,7 @@
 const request = require("supertest");
 const mongoose = require("mongoose");
 
-const app = require("../../server");
+const app = require("../../app");
 const connectDB = require("../../config/db");
 
 beforeAll(async () => {

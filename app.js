@@ -2,11 +2,14 @@ require("dotenv").config();
 
 const http = require("http");
 const express = require("express");
+const mongoose = require("mongoose");
 const morgan = require("morgan");
 const mongoSanitize = require("express-mongo-sanitize");
+const swaggerUi = require("swagger-ui-express");
 const { Server } = require("socket.io");
 
 const connectDB = require("./config/db");
+const swaggerDocument = require("./config/swagger");
 
 const authRoutes = require("./routes/authRoutes");
 const eventRoutes = require("./routes/eventRoutes");
@@ -42,6 +45,16 @@ app.use((req, res, next) => {
 
 // Prevent MongoDB injection
 app.use(mongoSanitize());
+
+// =========================
+// Swagger Documentation
+// =========================
+
+app.use(
+  "/api-docs",
+  swaggerUi.serve,
+  swaggerUi.setup(swaggerDocument)
+);
 
 // =========================
 // HTTP Server
@@ -85,6 +98,36 @@ io.on("connection", (socket) => {
   // Disconnect
   socket.on("disconnect", () => {
     console.log("Socket disconnected:", socket.id);
+  });
+});
+
+// =========================
+// Health Check
+// =========================
+
+app.get("/health", async (req, res) => {
+  let databaseStatus = "disconnected";
+
+  try {
+    // If MongoDB is not connected, try to connect
+    if (mongoose.connection.readyState !== 1) {
+      await connectDB();
+    }
+
+    // Check that MongoDB is responding
+    if (mongoose.connection.readyState === 1 && mongoose.connection.db) {
+      await mongoose.connection.db.admin().ping();
+      databaseStatus = "connected";
+    }
+  } catch (error) {
+    databaseStatus = "disconnected";
+  }
+
+  res.status(200).json({
+    status: "ok",
+    environment: process.env.NODE_ENV || "development",
+    uptime: process.uptime(),
+    database: databaseStatus,
   });
 });
 
@@ -162,7 +205,7 @@ const startServer = async () => {
 // the server starts normally.
 //
 // When running Jest:
-// require("./server")
+// require("./app")
 // the server does NOT start automatically.
 
 if (require.main === module) {
