@@ -13,6 +13,10 @@ const options = {
 
     servers: [
       {
+        url: "https://eventpulse-api-virid.vercel.app",
+        description: "Production server",
+      },
+      {
         url: "http://localhost:4000",
         description: "Local development server",
       },
@@ -182,7 +186,8 @@ const options = {
             },
             token: {
               type: "string",
-              example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+              example:
+                "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
             },
             data: {
               type: "object",
