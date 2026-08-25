@@ -50,12 +50,17 @@ app.use(mongoSanitize());
 // Swagger Documentation
 // =========================
 
-// Swagger UI
-app.use("/api-docs", swaggerUi.serve);
+app.get("/api-docs/swagger.json", (req, res) => {
+  res.status(200).json(swaggerDocument);
+});
 
-app.get("/api-docs", swaggerUi.setup(swaggerDocument));
-app.get("/api-docs/", swaggerUi.setup(swaggerDocument));
-
+app.use(
+  "/api-docs",
+  swaggerUi.serve,
+  swaggerUi.setup(swaggerDocument, {
+    explorer: true,
+  })
+);
 // =========================
 // HTTP Server
 // =========================
