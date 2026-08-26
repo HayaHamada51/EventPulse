@@ -41,6 +41,11 @@ const createEventValidator = [
     .notEmpty()
     .withMessage("Title is required"),
 
+  body("description")
+    .trim()
+    .notEmpty()
+    .withMessage("Description is required"),
+
   body("category")
     .isMongoId()
     .withMessage("Category must be a valid MongoId"),
@@ -49,9 +54,19 @@ const createEventValidator = [
     .isISO8601()
     .withMessage("Date must be a valid date"),
 
+  body("city")
+    .trim()
+    .notEmpty()
+    .withMessage("City is required"),
+
+  body("venue")
+    .trim()
+    .notEmpty()
+    .withMessage("Venue is required"),
+
   body("capacity")
-    .isFloat({ gt: 0 })
-    .withMessage("Capacity must be a positive number"),
+    .isInt({ min: 1 })
+    .withMessage("Capacity must be a positive integer"),
 ];
 
 const updateEventValidator = [
@@ -65,6 +80,12 @@ const updateEventValidator = [
     .notEmpty()
     .withMessage("Title cannot be empty"),
 
+  body("description")
+    .optional()
+    .trim()
+    .notEmpty()
+    .withMessage("Description cannot be empty"),
+
   body("category")
     .optional()
     .isMongoId()
@@ -75,10 +96,22 @@ const updateEventValidator = [
     .isISO8601()
     .withMessage("Date must be a valid date"),
 
+  body("city")
+    .optional()
+    .trim()
+    .notEmpty()
+    .withMessage("City cannot be empty"),
+
+  body("venue")
+    .optional()
+    .trim()
+    .notEmpty()
+    .withMessage("Venue cannot be empty"),
+
   body("capacity")
     .optional()
-    .isFloat({ gt: 0 })
-    .withMessage("Capacity must be a positive number"),
+    .isInt({ min: 1 })
+    .withMessage("Capacity must be a positive integer"),
 ];
 
 // =========================
@@ -91,10 +124,75 @@ const registrationValidator = [
     .withMessage("Event ID must be a valid MongoId"),
 ];
 
+// =========================
+// Category Validators
+// =========================
+
+const createCategoryValidator = [
+  body("name")
+    .trim()
+    .notEmpty()
+    .withMessage("Category name is required"),
+
+  body("description")
+    .optional()
+    .trim()
+    .notEmpty()
+    .withMessage("Description cannot be empty"),
+];
+
+const updateCategoryValidator = [
+  param("id")
+    .isMongoId()
+    .withMessage("Category ID must be a valid MongoId"),
+
+  body("name")
+    .optional()
+    .trim()
+    .notEmpty()
+    .withMessage("Category name cannot be empty"),
+
+  body("description")
+    .optional()
+    .trim()
+    .notEmpty()
+    .withMessage("Description cannot be empty"),
+];
+
+// =========================
+// Announcement Validators
+// =========================
+
+const announcementValidator = [
+  body("eventId")
+    .isMongoId()
+    .withMessage("Event ID must be a valid MongoId"),
+
+  body("content")
+    .trim()
+    .notEmpty()
+    .withMessage("Announcement content is required"),
+
+  body("content")
+    .isLength({ max: 1000 })
+    .withMessage("Announcement content cannot exceed 1000 characters"),
+];
+
+// =========================
+// Export
+// =========================
+
 module.exports = {
   registerValidator,
   loginValidator,
+
   createEventValidator,
   updateEventValidator,
+
   registrationValidator,
+
+  createCategoryValidator,
+  updateCategoryValidator,
+
+  announcementValidator,
 };

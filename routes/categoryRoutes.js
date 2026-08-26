@@ -5,13 +5,20 @@ const {
   getCategoryById,
   createCategory,
   updateCategory,
-  deleteCategory
+  deleteCategory,
 } = require("../controllers/categoryController");
 
 const {
   requireAuth,
-  requireRole
+  requireRole,
 } = require("../middleware/authMiddleware");
+
+const validate = require("../middleware/validate");
+
+const {
+  createCategoryValidator,
+  updateCategoryValidator,
+} = require("../middleware/validators");
 
 const router = express.Router();
 
@@ -20,6 +27,7 @@ const router = express.Router();
 // =========================
 
 router.get("/", getCategories);
+
 router.get("/:id", getCategoryById);
 
 // =========================
@@ -30,6 +38,8 @@ router.post(
   "/",
   requireAuth,
   requireRole("admin"),
+  createCategoryValidator,
+  validate,
   createCategory
 );
 
@@ -37,6 +47,8 @@ router.put(
   "/:id",
   requireAuth,
   requireRole("admin"),
+  updateCategoryValidator,
+  validate,
   updateCategory
 );
 

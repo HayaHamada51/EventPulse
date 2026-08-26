@@ -5,11 +5,14 @@ const express = require("express");
 const mongoose = require("mongoose");
 const morgan = require("morgan");
 const mongoSanitize = require("express-mongo-sanitize");
-const swaggerUi = require("swagger-ui-express");
+const jwt = require("jsonwebtoken");
 const { Server } = require("socket.io");
 
 const connectDB = require("./config/db");
 const swaggerDocument = require("./config/swagger");
+
+const User = require("./models/User");
+const Registration = require("./models/Registration");
 
 const authRoutes = require("./routes/authRoutes");
 const eventRoutes = require("./routes/eventRoutes");
@@ -97,6 +100,7 @@ app.get("/api-docs", (req, res) => {
     </html>
   `);
 });
+
 // =========================
 // HTTP Server
 // =========================
@@ -117,26 +121,151 @@ const io = new Server(httpServer, {
 app.set("io", io);
 
 // =========================
+// Socket.io Authentication
+// =========================
+
+io.use(async (socket, next) => {
+  try {
+    /*
+      Client should send JWT like:
+
+      const socket = io("http://localhost:4000", {
+        auth: {
+          token: "YOUR_JWT_TOKEN"
+        }
+      });
+    */
+
+    const token =
+      socket.handshake.auth?.token ||
+      socket.handshake.query?.token;
+
+    if (!token) {
+      return next(new Error("Authentication token is required"));
+    }
+
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET
+    );
+
+    // Attach authenticated user to socket
+    socket.user = decoded;
+
+    next();
+  } catch (error) {
+    console.error("Socket authentication failed:", error.message);
+
+    return next(new Error("Invalid or expired token"));
+  }
+});
+
+// =========================
 // Socket.io Connections
 // =========================
 
 io.on("connection", (socket) => {
   console.log("Socket connected:", socket.id);
 
-  // Join event room
-  socket.on("join-event", (eventId) => {
-    if (!eventId) {
-      return;
+  console.log(
+    `Authenticated socket user: ${socket.user.id} (${socket.user.role})`
+  );
+
+  // =========================
+  // Join Event Room
+  // =========================
+
+  socket.on("join-event", async (eventId) => {
+    try {
+      // Check event ID
+      if (!eventId) {
+        socket.emit("error-message", {
+          success: false,
+          message: "Event ID is required",
+        });
+
+        return;
+      }
+
+      // Validate MongoDB ObjectId
+      if (!mongoose.Types.ObjectId.isValid(eventId)) {
+        socket.emit("error-message", {
+          success: false,
+          message: "Invalid event ID",
+        });
+
+        return;
+      }
+
+      // =========================
+      // Admin can join any event room
+      // =========================
+
+      if (socket.user.role === "admin") {
+        socket.join(eventId);
+
+        console.log(
+          `Admin ${socket.user.id} joined event room: ${eventId}`
+        );
+
+        socket.emit("joined-event", {
+          success: true,
+          message: "Joined event room successfully",
+          eventId,
+        });
+
+        return;
+      }
+
+      // =========================
+      // Attendee must be registered
+      // =========================
+
+      const registration = await Registration.findOne({
+        attendee: socket.user.id,
+        event: eventId,
+        status: "registered",
+      });
+
+      if (!registration) {
+        socket.emit("error-message", {
+          success: false,
+          message:
+            "You must be registered for this event to join its room",
+        });
+
+        return;
+      }
+
+      // =========================
+      // Join room
+      // =========================
+
+      socket.join(eventId);
+
+      console.log(
+        `Attendee ${socket.user.id} joined event room: ${eventId}`
+      );
+
+      socket.emit("joined-event", {
+        success: true,
+        message: "Joined event room successfully",
+        eventId,
+      });
+    } catch (error) {
+      console.error("Socket join-event error:", error);
+
+      socket.emit("error-message", {
+        success: false,
+        message: "Failed to join event room",
+      });
     }
-
-    socket.join(eventId);
-
-    console.log(
-      `Socket ${socket.id} joined event room: ${eventId}`
-    );
   });
 
+  // =========================
   // Disconnect
+  // =========================
+
   socket.on("disconnect", () => {
     console.log("Socket disconnected:", socket.id);
   });

@@ -11,7 +11,7 @@ const Event = require("../models/Event");
 
 const createAnnouncement = async (req, res) => {
   try {
-    const { eventId, text } = req.body;
+    const { eventId, content } = req.body;
 
     // Validate event ID
     if (!eventId || !mongoose.Types.ObjectId.isValid(eventId)) {
@@ -21,11 +21,11 @@ const createAnnouncement = async (req, res) => {
       });
     }
 
-    // Validate text
-    if (!text || !text.trim()) {
+    // Validate announcement content
+    if (!content || !content.trim()) {
       return res.status(400).json({
         success: false,
-        message: "Announcement text is required",
+        message: "Announcement content is required",
       });
     }
 
@@ -40,10 +40,12 @@ const createAnnouncement = async (req, res) => {
     }
 
     // Save announcement
+    // The Message model uses "text",
+    // while the API receives "content".
     const message = await Message.create({
       event: eventId,
       sender: req.user.id,
-      text: text.trim(),
+      text: content.trim(),
     });
 
     // Populate sender before broadcasting
@@ -54,18 +56,23 @@ const createAnnouncement = async (req, res) => {
     // Get Socket.io instance
     const io = req.app.get("io");
 
-    // Broadcast announcement only to this event room
-    io.to(eventId).emit(
+    // Broadcast announcement only to users
+    // who joined this event room
+    io.to(eventId.toString()).emit(
       "announcement",
       populatedMessage
     );
 
+    // Return successful response
     return res.status(201).json({
       success: true,
       message: "Announcement created successfully",
       data: populatedMessage,
     });
+
   } catch (error) {
+    console.error("Create announcement error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to create announcement",
@@ -102,7 +109,7 @@ const getAnnouncements = async (req, res) => {
       });
     }
 
-    // Get messages from oldest to newest
+    // Get announcements from oldest to newest
     const messages = await Message.find({
       event: eventId,
     })
@@ -114,7 +121,10 @@ const getAnnouncements = async (req, res) => {
       count: messages.length,
       data: messages,
     });
+
   } catch (error) {
+    console.error("Get announcements error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to fetch announcements",
@@ -122,6 +132,10 @@ const getAnnouncements = async (req, res) => {
     });
   }
 };
+
+// =========================
+// Export
+// =========================
 
 module.exports = {
   createAnnouncement,

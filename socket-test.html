@@ -4,12 +4,19 @@
   <meta charset="UTF-8">
   <title>EventPulse Socket Test</title>
 </head>
+
 <body>
 
   <h2>EventPulse Socket Test</h2>
 
-  <input id="eventId" placeholder="Enter Event ID">
-  <button onclick="joinEvent()">Join Event</button>
+  <input
+    id="eventId"
+    placeholder="Enter Event ID"
+  >
+
+  <button onclick="joinEvent()">
+    Join Event
+  </button>
 
   <p id="status">Not connected</p>
 
@@ -18,45 +25,155 @@
   <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
 
   <script>
-    const socket = io("http://localhost:4000");
+
+    // =========================
+    // JWT Token
+    // =========================
+
+    const token = prompt("Enter your JWT token:");
+
+    // =========================
+    // Connect to Socket.io
+    // =========================
+
+    const socket = io("http://localhost:4000", {
+      auth: {
+        token: token
+      }
+    });
+
+    // =========================
+    // Socket Connected
+    // =========================
 
     socket.on("connect", () => {
+
       document.getElementById("status").textContent =
         "Connected: " + socket.id;
 
       console.log("Connected:", socket.id);
+
     });
 
+    // =========================
+    // Connection Error
+    // =========================
+
+    socket.on("connect_error", (error) => {
+
+      console.log(
+        "Socket connection error:",
+        error.message
+      );
+
+      document.getElementById("status").textContent =
+        "Connection Error: " + error.message;
+
+    });
+
+    // =========================
+    // Join Event
+    // =========================
+
     function joinEvent() {
-      const eventId = document.getElementById("eventId").value;
+
+      const eventId =
+        document.getElementById("eventId").value.trim();
+
+      // Check Event ID
+      if (!eventId) {
+
+        document.getElementById("status").textContent =
+          "Please enter Event ID";
+
+        return;
+      }
+
+      console.log(
+        "Sending join request for event:",
+        eventId
+      );
+
+      document.getElementById("status").textContent =
+        "Joining event...";
 
       socket.emit("join-event", eventId);
 
-      console.log("Joined event:", eventId);
-
-      document.getElementById("status").textContent =
-        "Joined event: " + eventId;
     }
 
+    // =========================
+    // Successfully Joined Event
+    // =========================
+
+    socket.on("joined-event", (data) => {
+
+      console.log(
+        "Joined event successfully:",
+        data
+      );
+
+      document.getElementById("status").textContent =
+        "Joined event: " + data.eventId;
+
+    });
+
+    // =========================
+    // Socket Error Message
+    // =========================
+
+    socket.on("error-message", (data) => {
+
+      console.log(
+        "Socket error:",
+        data
+      );
+
+      document.getElementById("status").textContent =
+        "Error: " + data.message;
+
+    });
+
+    // =========================
+    // Announcement Received
+    // =========================
+
     socket.on("announcement", (message) => {
-      console.log("Announcement received:", message);
+
+      console.log(
+        "Announcement received:",
+        message
+      );
 
       const div = document.createElement("div");
 
       div.innerHTML = `
         <p>
-          <strong>${message.sender.name}</strong>:
-          ${message.text}
+          <strong>
+            ${message.sender?.name || "Unknown"}
+          </strong>:
+          ${message.text || ""}
         </p>
       `;
 
-      document.getElementById("messages").appendChild(div);
+      document
+        .getElementById("messages")
+        .appendChild(div);
+
     });
 
+    // =========================
+    // Socket Disconnected
+    // =========================
+
     socket.on("disconnect", () => {
+
       document.getElementById("status").textContent =
         "Disconnected";
+
+      console.log("Socket disconnected");
+
     });
+
   </script>
 
 </body>

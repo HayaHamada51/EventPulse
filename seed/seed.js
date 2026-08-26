@@ -68,31 +68,31 @@ const seedData = async () => {
 
     const categories = await Category.insertMany([
       {
-        name: "Technology",
-        description: "Technology and programming events",
+        name: "Music",
+        description: "Music concerts, festivals and live performances",
       },
       {
-        name: "Business",
-        description: "Business, entrepreneurship and networking events",
+        name: "Tech",
+        description: "Technology, programming and software events",
       },
       {
-        name: "Education",
-        description: "Educational workshops and learning events",
+        name: "Sports",
+        description: "Sports events, competitions and activities",
       },
     ]);
 
     console.log(`${categories.length} categories created`);
 
-    const technologyCategory = categories.find(
-      (category) => category.name === "Technology"
+    const musicCategory = categories.find(
+      (category) => category.name === "Music"
     );
 
-    const businessCategory = categories.find(
-      (category) => category.name === "Business"
+    const techCategory = categories.find(
+      (category) => category.name === "Tech"
     );
 
-    const educationCategory = categories.find(
-      (category) => category.name === "Education"
+    const sportsCategory = categories.find(
+      (category) => category.name === "Sports"
     );
 
     // =========================
@@ -101,37 +101,41 @@ const seedData = async () => {
 
     const events = await Event.insertMany([
       {
-        title: "Node.js Workshop",
-        description: "Learn the basics of building APIs with Node.js",
-        category: technologyCategory._id,
-        date: new Date("2027-01-15T10:00:00"),
+        title: "Cairo Music Festival",
+        description:
+          "A live music festival featuring local and international artists",
+        category: musicCategory._id,
+        date: new Date("2027-01-15T18:00:00"),
+        city: "Cairo",
+        venue: "Cairo Opera House",
+        capacity: 500,
+        registrations: 0,
+        organizer: admin._id,
+      },
+
+      {
+        title: "Node.js Tech Workshop",
+        description:
+          "Learn how to build backend APIs using Node.js and Express",
+        category: techCategory._id,
+        date: new Date("2027-02-10T10:00:00"),
         city: "Cairo",
         venue: "Cairo Technology Center",
         capacity: 50,
+        registrations: 0,
         organizer: admin._id,
       },
 
       {
-        title: "Entrepreneurship Meetup",
+        title: "Football Championship",
         description:
-          "A networking event for young entrepreneurs and startup founders",
-        category: businessCategory._id,
-        date: new Date("2027-02-10T14:00:00"),
-        city: "Giza",
-        venue: "Giza Business Hub",
-        capacity: 100,
-        organizer: admin._id,
-      },
-
-      {
-        title: "Web Development Bootcamp",
-        description:
-          "Introduction to modern web development technologies",
-        category: educationCategory._id,
-        date: new Date("2027-03-05T11:00:00"),
+          "A competitive football championship featuring local teams",
+        category: sportsCategory._id,
+        date: new Date("2027-03-05T16:00:00"),
         city: "Alexandria",
-        venue: "Alexandria Learning Center",
-        capacity: 40,
+        venue: "Alexandria Sports Club",
+        capacity: 200,
+        registrations: 0,
         organizer: admin._id,
       },
 
@@ -139,11 +143,12 @@ const seedData = async () => {
         title: "JavaScript Conference",
         description:
           "A conference covering modern JavaScript and backend development",
-        category: technologyCategory._id,
+        category: techCategory._id,
         date: new Date("2027-04-20T09:00:00"),
-        city: "Cairo",
-        venue: "Cairo International Conference Center",
+        city: "Giza",
+        venue: "Giza Technology Hub",
         capacity: 200,
+        registrations: 0,
         organizer: admin._id,
       },
     ]);

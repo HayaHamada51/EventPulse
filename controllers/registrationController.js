@@ -37,85 +37,55 @@ const registerForEvent = async (req, res) => {
       });
     }
 
-    // Check if the user already has a registration
+    // Check existing registration
     const existingRegistration = await Registration.findOne({
       attendee: req.user.id,
       event: eventId,
     });
 
-    // If already registered
-    if (existingRegistration) {
-      if (existingRegistration.status === "registered") {
-        return res.status(409).json({
-          success: false,
-          message: "You are already registered for this event",
-        });
-      }
-
-      // If previously cancelled, allow registration again
-      const activeRegistrations = await Registration.countDocuments({
-        event: eventId,
-        status: "registered",
-      });
-
-      // Check event capacity
-      if (activeRegistrations >= event.capacity) {
-        return res.status(400).json({
-          success: false,
-          message: "Event is fully booked",
-        });
-      }
-
-      // Restore registration
-      existingRegistration.status = "registered";
-
-      await existingRegistration.save();
-
-      // Increase registrations count
-      await Event.findByIdAndUpdate(eventId, {
-        $inc: { registrations: 1 },
-      });
-
-      const updatedRegistration = await Registration.findById(
-        existingRegistration._id
-      )
-        .populate("attendee", "name email role")
-        .populate("event");
-
-      return res.status(200).json({
-        success: true,
-        message: "Registration restored successfully",
-        data: updatedRegistration,
+    // Already registered
+    if (existingRegistration?.status === "registered") {
+      return res.status(409).json({
+        success: false,
+        message: "You are already registered for this event",
       });
     }
 
     // Count active registrations
-    const registrationsCount = await Registration.countDocuments({
+    const activeRegistrations = await Registration.countDocuments({
       event: eventId,
       status: "registered",
     });
 
-    // Check event capacity
-    if (registrationsCount >= event.capacity) {
+    // Check capacity
+    if (activeRegistrations >= event.capacity) {
       return res.status(400).json({
         success: false,
         message: "Event is fully booked",
       });
     }
 
-    // Create new registration
-    const registration = await Registration.create({
-      attendee: req.user.id,
-      event: eventId,
-      status: "registered",
-    });
+    let registration;
 
-    // Increase registrations count
+    // Restore cancelled registration
+    if (existingRegistration?.status === "cancelled") {
+      existingRegistration.status = "registered";
+      registration = await existingRegistration.save();
+    } else {
+      // Create new registration
+      registration = await Registration.create({
+        attendee: req.user.id,
+        event: eventId,
+        status: "registered",
+      });
+    }
+
+    // Update event registrations count
     await Event.findByIdAndUpdate(eventId, {
       $inc: { registrations: 1 },
     });
 
-    // Populate registration data
+    // Populate response
     const populatedRegistration = await Registration.findById(
       registration._id
     )
@@ -152,6 +122,7 @@ const getMyRegistrations = async (req, res) => {
   try {
     const registrations = await Registration.find({
       attendee: req.user.id,
+      status: "registered",
     })
       .populate("event")
       .populate("attendee", "name email role")
@@ -200,8 +171,17 @@ const cancelRegistration = async (req, res) => {
       });
     }
 
-    // Delete registration
-    await registration.deleteOne();
+    // Already cancelled
+    if (registration.status === "cancelled") {
+      return res.status(400).json({
+        success: false,
+        message: "Registration is already cancelled",
+      });
+    }
+
+    // Change status instead of deleting the record
+    registration.status = "cancelled";
+    await registration.save();
 
     // Decrease registrations count
     await Event.findByIdAndUpdate(registration.event, {
@@ -211,6 +191,7 @@ const cancelRegistration = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Registration cancelled successfully",
+      data: registration,
     });
   } catch (error) {
     return res.status(500).json({
