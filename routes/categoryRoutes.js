@@ -18,6 +18,7 @@ const validate = require("../middleware/validate");
 const {
   createCategoryValidator,
   updateCategoryValidator,
+  categoryIdParamValidator,
 } = require("../middleware/validators");
 
 const router = express.Router();
@@ -28,7 +29,7 @@ const router = express.Router();
 
 router.get("/", getCategories);
 
-router.get("/:id", getCategoryById);
+router.get("/:id", categoryIdParamValidator, validate, getCategoryById);
 
 // =========================
 // Admin-only Routes
@@ -43,6 +44,16 @@ router.post(
   createCategory
 );
 
+router.patch(
+  "/:id",
+  requireAuth,
+  requireRole("admin"),
+  updateCategoryValidator,
+  validate,
+  updateCategory
+);
+
+// Kept for backward compatibility with the Postman collection
 router.put(
   "/:id",
   requireAuth,
@@ -56,6 +67,8 @@ router.delete(
   "/:id",
   requireAuth,
   requireRole("admin"),
+  categoryIdParamValidator,
+  validate,
   deleteCategory
 );
 

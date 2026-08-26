@@ -6,21 +6,16 @@ const {
   cancelRegistration,
 } = require("../controllers/registrationController");
 
-const {
-  requireAuth,
-} = require("../middleware/authMiddleware");
+const { requireAuth } = require("../middleware/authMiddleware");
 
 const validate = require("../middleware/validate");
 
 const {
   registrationValidator,
+  registrationIdParamValidator,
 } = require("../middleware/validators");
 
 const router = express.Router();
-
-// =========================
-// Registration Routes
-// =========================
 
 // Register current user for an event
 router.post(
@@ -32,16 +27,14 @@ router.post(
 );
 
 // Get current user's registrations
-router.get(
-  "/my",
-  requireAuth,
-  getMyRegistrations
-);
+router.get("/my", requireAuth, getMyRegistrations);
 
-// Delete current user's registration
+// Cancel current user's registration
 router.delete(
   "/:id",
   requireAuth,
+  registrationIdParamValidator,
+  validate,
   cancelRegistration
 );
 

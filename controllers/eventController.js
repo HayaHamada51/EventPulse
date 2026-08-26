@@ -2,16 +2,16 @@ const mongoose = require("mongoose");
 
 const Event = require("../models/Event");
 const Category = require("../models/Category");
-
 const AppError = require("../utils/AppError");
 const asyncHandler = require("../utils/asyncHandler");
 
 // =========================
 // Get all events
 // Filtering + Pagination + Sorting + Search
+// GET /api/events
 // =========================
 
-const getEvents = asyncHandler(async (req, res) => {
+const getEvents = asyncHandler(async (req, res, next) => {
   const {
     category,
     city,
@@ -33,15 +33,15 @@ const getEvents = asyncHandler(async (req, res) => {
   // Filter by category
   if (category) {
     if (!mongoose.Types.ObjectId.isValid(category)) {
-      throw new AppError("Invalid category ID", 400);
+      return next(new AppError("Invalid category ID", 400));
     }
 
     filter.category = category;
   }
 
-  // Filter by city
+  // Filter by city (case-insensitive exact match)
   if (city) {
-    filter.city = city;
+    filter.city = { $regex: `^${city}$`, $options: "i" };
   }
 
   // Filter by date range
@@ -52,7 +52,7 @@ const getEvents = asyncHandler(async (req, res) => {
       const start = new Date(startDate);
 
       if (isNaN(start.getTime())) {
-        throw new AppError("Invalid startDate", 400);
+        return next(new AppError("Invalid startDate", 400));
       }
 
       filter.date.$gte = start;
@@ -62,7 +62,7 @@ const getEvents = asyncHandler(async (req, res) => {
       const end = new Date(endDate);
 
       if (isNaN(end.getTime())) {
-        throw new AppError("Invalid endDate", 400);
+        return next(new AppError("Invalid endDate", 400));
       }
 
       filter.date.$lte = end;
@@ -70,23 +70,13 @@ const getEvents = asyncHandler(async (req, res) => {
   }
 
   // =========================
-  // Text search
+  // Text search (title + description, case-insensitive)
   // =========================
 
   if (search) {
     filter.$or = [
-      {
-        title: {
-          $regex: search,
-          $options: "i",
-        },
-      },
-      {
-        description: {
-          $regex: search,
-          $options: "i",
-        },
-      },
+      { title: { $regex: search, $options: "i" } },
+      { description: { $regex: search, $options: "i" } },
     ];
   }
 
@@ -105,15 +95,11 @@ const getEvents = asyncHandler(async (req, res) => {
 
   const allowedSortFields = ["date", "registrations"];
 
-  const sortField = allowedSortFields.includes(sortBy)
-    ? sortBy
-    : "date";
+  const sortField = allowedSortFields.includes(sortBy) ? sortBy : "date";
 
   const sortDirection = order === "desc" ? -1 : 1;
 
-  const sort = {
-    [sortField]: sortDirection,
-  };
+  const sort = { [sortField]: sortDirection };
 
   // =========================
   // Get data + total
@@ -130,42 +116,31 @@ const getEvents = asyncHandler(async (req, res) => {
     Event.countDocuments(filter),
   ]);
 
-  const totalPages = Math.ceil(total / limitNum);
-
-  // =========================
-  // Response
-  // =========================
-
-  return res.status(200).json({
+  res.status(200).json({
     status: "success",
     total,
     page: pageNum,
     limit: limitNum,
-    totalPages,
+    totalPages: Math.ceil(total / limitNum),
     data,
   });
 });
 
 // =========================
 // Get single event
+// GET /api/events/:id
 // =========================
 
-const getEventById = asyncHandler(async (req, res) => {
-  const { id } = req.params;
-
-  if (!mongoose.Types.ObjectId.isValid(id)) {
-    throw new AppError("Invalid event ID", 400);
-  }
-
-  const event = await Event.findById(id)
+const getEventById = asyncHandler(async (req, res, next) => {
+  const event = await Event.findById(req.params.id)
     .populate("category")
     .populate("organizer", "name email");
 
   if (!event) {
-    throw new AppError("Event not found", 404);
+    return next(new AppError("Event not found", 404));
   }
 
-  return res.status(200).json({
+  res.status(200).json({
     status: "success",
     data: event,
   });
@@ -173,36 +148,18 @@ const getEventById = asyncHandler(async (req, res) => {
 
 // =========================
 // Create event
+// POST /api/events (admin only)
 // =========================
 
-const createEvent = asyncHandler(async (req, res) => {
-  const {
-    title,
-    description,
-    capacity,
-    date,
-    city,
-    venue,
-    category,
-  } = req.body;
-
-  // =========================
-  // Validate category
-  // =========================
-
-  if (!mongoose.Types.ObjectId.isValid(category)) {
-    throw new AppError("Invalid category ID", 400);
-  }
+const createEvent = asyncHandler(async (req, res, next) => {
+  const { title, description, capacity, date, city, venue, category } =
+    req.body;
 
   const categoryExists = await Category.findById(category);
 
   if (!categoryExists) {
-    throw new AppError("Category not found", 404);
+    return next(new AppError("Category not found", 404));
   }
-
-  // =========================
-  // Create event
-  // =========================
 
   const event = await Event.create({
     title,
@@ -216,85 +173,44 @@ const createEvent = asyncHandler(async (req, res) => {
     registrations: 0,
   });
 
-  // Populate related data
   const populatedEvent = await Event.findById(event._id)
     .populate("category")
     .populate("organizer", "name email");
 
-  return res.status(201).json({
+  res.status(201).json({
     status: "success",
+    message: "Event created successfully",
     data: populatedEvent,
   });
 });
 
 // =========================
 // Update event
+// PATCH /api/events/:id (admin only)
 // =========================
 
-const updateEvent = asyncHandler(async (req, res) => {
-  const { id } = req.params;
-
-  if (!mongoose.Types.ObjectId.isValid(id)) {
-    throw new AppError("Invalid event ID", 400);
-  }
-
-  const event = await Event.findById(id);
+const updateEvent = asyncHandler(async (req, res, next) => {
+  const event = await Event.findById(req.params.id);
 
   if (!event) {
-    throw new AppError("Event not found", 404);
+    return next(new AppError("Event not found", 404));
   }
 
-  const {
-    title,
-    description,
-    capacity,
-    date,
-    city,
-    venue,
-    category,
-  } = req.body;
+  const { title, description, capacity, date, city, venue, category } =
+    req.body;
 
-  // =========================
-  // Update provided fields only
-  // =========================
-
-  if (title !== undefined) {
-    event.title = title;
-  }
-
-  if (description !== undefined) {
-    event.description = description;
-  }
-
-  if (capacity !== undefined) {
-    event.capacity = capacity;
-  }
-
-  if (date !== undefined) {
-    event.date = date;
-  }
-
-  if (city !== undefined) {
-    event.city = city;
-  }
-
-  if (venue !== undefined) {
-    event.venue = venue;
-  }
-
-  // =========================
-  // Update category
-  // =========================
+  if (title !== undefined) event.title = title;
+  if (description !== undefined) event.description = description;
+  if (capacity !== undefined) event.capacity = capacity;
+  if (date !== undefined) event.date = date;
+  if (city !== undefined) event.city = city;
+  if (venue !== undefined) event.venue = venue;
 
   if (category !== undefined) {
-    if (!mongoose.Types.ObjectId.isValid(category)) {
-      throw new AppError("Invalid category ID", 400);
-    }
-
     const categoryExists = await Category.findById(category);
 
     if (!categoryExists) {
-      throw new AppError("Category not found", 404);
+      return next(new AppError("Category not found", 404));
     }
 
     event.category = category;
@@ -302,45 +218,36 @@ const updateEvent = asyncHandler(async (req, res) => {
 
   await event.save();
 
-  // Populate related data
   const updatedEvent = await Event.findById(event._id)
     .populate("category")
     .populate("organizer", "name email");
 
-  return res.status(200).json({
+  res.status(200).json({
     status: "success",
+    message: "Event updated successfully",
     data: updatedEvent,
   });
 });
 
 // =========================
 // Delete event
+// DELETE /api/events/:id (admin only)
 // =========================
 
-const deleteEvent = asyncHandler(async (req, res) => {
-  const { id } = req.params;
-
-  if (!mongoose.Types.ObjectId.isValid(id)) {
-    throw new AppError("Invalid event ID", 400);
-  }
-
-  const event = await Event.findById(id);
+const deleteEvent = asyncHandler(async (req, res, next) => {
+  const event = await Event.findById(req.params.id);
 
   if (!event) {
-    throw new AppError("Event not found", 404);
+    return next(new AppError("Event not found", 404));
   }
 
   await event.deleteOne();
 
-  return res.status(200).json({
+  res.status(200).json({
     status: "success",
     message: "Event deleted successfully",
   });
 });
-
-// =========================
-// Export controllers
-// =========================
 
 module.exports = {
   getEvents,

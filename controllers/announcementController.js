@@ -1,141 +1,73 @@
-const mongoose = require("mongoose");
-
 const Message = require("../models/Message");
 const Event = require("../models/Event");
+const AppError = require("../utils/AppError");
+const asyncHandler = require("../utils/asyncHandler");
 
 // =========================
 // Create Announcement
-// POST /api/announcements
-// Admin only
+// POST /api/announcements (admin only)
+// Persisted in the Message model + broadcast to the event room only
 // =========================
 
-const createAnnouncement = async (req, res) => {
-  try {
-    const { eventId, content } = req.body;
+const createAnnouncement = asyncHandler(async (req, res, next) => {
+  const { eventId, text } = req.body;
 
-    // Validate event ID
-    if (!eventId || !mongoose.Types.ObjectId.isValid(eventId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid eventId is required",
-      });
-    }
+  const event = await Event.findById(eventId);
 
-    // Validate announcement content
-    if (!content || !content.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Announcement content is required",
-      });
-    }
-
-    // Check if event exists
-    const event = await Event.findById(eventId);
-
-    if (!event) {
-      return res.status(404).json({
-        success: false,
-        message: "Event not found",
-      });
-    }
-
-    // Save announcement
-    // The Message model uses "text",
-    // while the API receives "content".
-    const message = await Message.create({
-      event: eventId,
-      sender: req.user.id,
-      text: content.trim(),
-    });
-
-    // Populate sender before broadcasting
-    const populatedMessage = await Message.findById(
-      message._id
-    ).populate("sender", "name email role");
-
-    // Get Socket.io instance
-    const io = req.app.get("io");
-
-    // Broadcast announcement only to users
-    // who joined this event room
-    io.to(eventId.toString()).emit(
-      "announcement",
-      populatedMessage
-    );
-
-    // Return successful response
-    return res.status(201).json({
-      success: true,
-      message: "Announcement created successfully",
-      data: populatedMessage,
-    });
-
-  } catch (error) {
-    console.error("Create announcement error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to create announcement",
-      error: error.message,
-    });
+  if (!event) {
+    return next(new AppError("Event not found", 404));
   }
-};
+
+  const message = await Message.create({
+    event: eventId,
+    sender: req.user.id,
+    text,
+  });
+
+  const populatedMessage = await Message.findById(message._id).populate(
+    "sender",
+    "name email role"
+  );
+
+  // Broadcast only to the room of this event
+  const io = req.app.get("io");
+
+  if (io) {
+    io.to(eventId).emit("announcement", populatedMessage);
+  }
+
+  res.status(201).json({
+    status: "success",
+    message: "Announcement created successfully",
+    data: populatedMessage,
+  });
+});
 
 // =========================
 // Get Announcement History
-// GET /api/announcements/:eventId
-// Public
+// GET /api/announcements/:eventId (public)
+// Lets late joiners read previous announcements
 // =========================
 
-const getAnnouncements = async (req, res) => {
-  try {
-    const { eventId } = req.params;
+const getAnnouncements = asyncHandler(async (req, res, next) => {
+  const { eventId } = req.params;
 
-    // Validate event ID
-    if (!mongoose.Types.ObjectId.isValid(eventId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid event ID",
-      });
-    }
+  const event = await Event.findById(eventId);
 
-    // Check if event exists
-    const event = await Event.findById(eventId);
-
-    if (!event) {
-      return res.status(404).json({
-        success: false,
-        message: "Event not found",
-      });
-    }
-
-    // Get announcements from oldest to newest
-    const messages = await Message.find({
-      event: eventId,
-    })
-      .populate("sender", "name email role")
-      .sort({ createdAt: 1 });
-
-    return res.status(200).json({
-      success: true,
-      count: messages.length,
-      data: messages,
-    });
-
-  } catch (error) {
-    console.error("Get announcements error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch announcements",
-      error: error.message,
-    });
+  if (!event) {
+    return next(new AppError("Event not found", 404));
   }
-};
 
-// =========================
-// Export
-// =========================
+  const messages = await Message.find({ event: eventId })
+    .populate("sender", "name email role")
+    .sort({ createdAt: 1 });
+
+  res.status(200).json({
+    status: "success",
+    total: messages.length,
+    data: messages,
+  });
+});
 
 module.exports = {
   createAnnouncement,

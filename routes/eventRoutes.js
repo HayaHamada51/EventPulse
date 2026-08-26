@@ -18,6 +18,7 @@ const validate = require("../middleware/validate");
 const {
   createEventValidator,
   updateEventValidator,
+  eventIdParamValidator,
 } = require("../middleware/validators");
 
 const router = express.Router();
@@ -28,29 +29,31 @@ const router = express.Router();
 
 router.get("/", getEvents);
 
-router.get("/:id", getEventById);
+router.get("/:id", eventIdParamValidator, validate, getEventById);
 
 // =========================
 // Admin Routes
+// Auth first, then validation:
+// a request without a token must fail with 401.
 // =========================
 
 // POST /api/events
 router.post(
   "/",
-  createEventValidator,
-  validate,
   requireAuth,
   requireRole("admin"),
+  createEventValidator,
+  validate,
   createEvent
 );
 
 // PATCH /api/events/:id
 router.patch(
   "/:id",
-  updateEventValidator,
-  validate,
   requireAuth,
   requireRole("admin"),
+  updateEventValidator,
+  validate,
   updateEvent
 );
 
@@ -59,6 +62,8 @@ router.delete(
   "/:id",
   requireAuth,
   requireRole("admin"),
+  eventIdParamValidator,
+  validate,
   deleteEvent
 );
 

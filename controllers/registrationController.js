@@ -1,210 +1,154 @@
-const mongoose = require("mongoose");
-
 const Registration = require("../models/Registration");
 const Event = require("../models/Event");
+const AppError = require("../utils/AppError");
+const asyncHandler = require("../utils/asyncHandler");
+
+// =========================
+// Helper: keep the event registrations counter in sync
+// =========================
+
+const syncRegistrationsCount = async (eventId) => {
+  const activeRegistrations = await Registration.countDocuments({
+    event: eventId,
+    status: "registered",
+  });
+
+  await Event.findByIdAndUpdate(eventId, {
+    registrations: activeRegistrations,
+  });
+
+  return activeRegistrations;
+};
 
 // =========================
 // Register for an event
+// POST /api/registrations
 // =========================
 
-const registerForEvent = async (req, res) => {
-  try {
-    const { eventId } = req.body;
+const registerForEvent = asyncHandler(async (req, res, next) => {
+  const { eventId } = req.body;
 
-    // Check eventId exists
-    if (!eventId) {
-      return res.status(400).json({
-        success: false,
-        message: "Event ID is required",
-      });
-    }
+  const event = await Event.findById(eventId);
 
-    // Validate eventId
-    if (!mongoose.Types.ObjectId.isValid(eventId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid event ID",
-      });
-    }
+  if (!event) {
+    return next(new AppError("Event not found", 404));
+  }
 
-    // Check if event exists
-    const event = await Event.findById(eventId);
+  const existingRegistration = await Registration.findOne({
+    attendee: req.user.id,
+    event: eventId,
+  });
 
-    if (!event) {
-      return res.status(404).json({
-        success: false,
-        message: "Event not found",
-      });
-    }
+  // Prevent double registration
+  if (existingRegistration && existingRegistration.status === "registered") {
+    return next(
+      new AppError("You are already registered for this event", 409)
+    );
+  }
 
-    // Check existing registration
-    const existingRegistration = await Registration.findOne({
+  // Capacity check
+  const activeRegistrations = await Registration.countDocuments({
+    event: eventId,
+    status: "registered",
+  });
+
+  if (activeRegistrations >= event.capacity) {
+    return next(
+      new AppError(
+        "This event is fully booked. No seats available.",
+        400
+      )
+    );
+  }
+
+  let registration;
+  let statusCode = 201;
+  let message = "Registered for event successfully";
+
+  if (existingRegistration) {
+    // Previously cancelled registration: reactivate it
+    existingRegistration.status = "registered";
+
+    await existingRegistration.save();
+
+    registration = existingRegistration;
+    statusCode = 200;
+    message = "Registration restored successfully";
+  } else {
+    registration = await Registration.create({
       attendee: req.user.id,
-      event: eventId,
-    });
-
-    // Already registered
-    if (existingRegistration?.status === "registered") {
-      return res.status(409).json({
-        success: false,
-        message: "You are already registered for this event",
-      });
-    }
-
-    // Count active registrations
-    const activeRegistrations = await Registration.countDocuments({
       event: eventId,
       status: "registered",
     });
-
-    // Check capacity
-    if (activeRegistrations >= event.capacity) {
-      return res.status(400).json({
-        success: false,
-        message: "Event is fully booked",
-      });
-    }
-
-    let registration;
-
-    // Restore cancelled registration
-    if (existingRegistration?.status === "cancelled") {
-      existingRegistration.status = "registered";
-      registration = await existingRegistration.save();
-    } else {
-      // Create new registration
-      registration = await Registration.create({
-        attendee: req.user.id,
-        event: eventId,
-        status: "registered",
-      });
-    }
-
-    // Update event registrations count
-    await Event.findByIdAndUpdate(eventId, {
-      $inc: { registrations: 1 },
-    });
-
-    // Populate response
-    const populatedRegistration = await Registration.findById(
-      registration._id
-    )
-      .populate("attendee", "name email role")
-      .populate("event");
-
-    return res.status(201).json({
-      success: true,
-      message: "Registered for event successfully",
-      data: populatedRegistration,
-    });
-  } catch (error) {
-    // Handle duplicate registration
-    if (error.code === 11000) {
-      return res.status(409).json({
-        success: false,
-        message: "You are already registered for this event",
-      });
-    }
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to register for event",
-      error: error.message,
-    });
   }
-};
+
+  await syncRegistrationsCount(eventId);
+
+  const populatedRegistration = await Registration.findById(registration._id)
+    .populate("attendee", "name email role")
+    .populate({
+      path: "event",
+      populate: { path: "category" },
+    });
+
+  res.status(statusCode).json({
+    status: "success",
+    message,
+    data: populatedRegistration,
+  });
+});
 
 // =========================
 // Get my registrations
+// GET /api/registrations/my
 // =========================
 
-const getMyRegistrations = async (req, res) => {
-  try {
-    const registrations = await Registration.find({
-      attendee: req.user.id,
-      status: "registered",
+const getMyRegistrations = asyncHandler(async (req, res, next) => {
+  const registrations = await Registration.find({
+    attendee: req.user.id,
+  })
+    .populate({
+      path: "event",
+      populate: { path: "category" },
     })
-      .populate("event")
-      .populate("attendee", "name email role")
-      .sort({ createdAt: -1 });
+    .populate("attendee", "name email role")
+    .sort({ createdAt: -1 });
 
-    return res.status(200).json({
-      success: true,
-      count: registrations.length,
-      data: registrations,
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch registrations",
-      error: error.message,
-    });
-  }
-};
+  res.status(200).json({
+    status: "success",
+    total: registrations.length,
+    data: registrations,
+  });
+});
 
 // =========================
 // Cancel registration
+// DELETE /api/registrations/:id
+// Only the owner can cancel their own registration
 // =========================
 
-const cancelRegistration = async (req, res) => {
-  try {
-    const { id } = req.params;
+const cancelRegistration = asyncHandler(async (req, res, next) => {
+  const registration = await Registration.findOne({
+    _id: req.params.id,
+    attendee: req.user.id,
+  });
 
-    // Validate registration ID
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid registration ID",
-      });
-    }
-
-    // Find registration belonging to current user
-    const registration = await Registration.findOne({
-      _id: id,
-      attendee: req.user.id,
-    });
-
-    if (!registration) {
-      return res.status(404).json({
-        success: false,
-        message: "Registration not found",
-      });
-    }
-
-    // Already cancelled
-    if (registration.status === "cancelled") {
-      return res.status(400).json({
-        success: false,
-        message: "Registration is already cancelled",
-      });
-    }
-
-    // Change status instead of deleting the record
-    registration.status = "cancelled";
-    await registration.save();
-
-    // Decrease registrations count
-    await Event.findByIdAndUpdate(registration.event, {
-      $inc: { registrations: -1 },
-    });
-
-    return res.status(200).json({
-      success: true,
-      message: "Registration cancelled successfully",
-      data: registration,
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: "Failed to cancel registration",
-      error: error.message,
-    });
+  if (!registration) {
+    return next(new AppError("Registration not found", 404));
   }
-};
 
-// =========================
-// Export controllers
-// =========================
+  const eventId = registration.event;
+
+  registration.status = "cancelled";
+  await registration.save();
+
+  await syncRegistrationsCount(eventId);
+
+  res.status(200).json({
+    status: "success",
+    message: "Registration cancelled successfully",
+  });
+});
 
 module.exports = {
   registerForEvent,

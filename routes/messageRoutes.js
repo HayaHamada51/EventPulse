@@ -8,16 +8,22 @@ const {
 
 const { requireAuth } = require("../middleware/authMiddleware");
 
-const router = express.Router();
+const validate = require("../middleware/validate");
 
-// =========================
-// Event Messages
-// =========================
+const {
+  createMessageValidator,
+  eventIdParamOnlyValidator,
+  messageIdParamValidator,
+} = require("../middleware/validators");
+
+const router = express.Router();
 
 // Get all messages for an event
 router.get(
   "/event/:eventId",
   requireAuth,
+  eventIdParamOnlyValidator,
+  validate,
   getEventMessages
 );
 
@@ -25,6 +31,8 @@ router.get(
 router.post(
   "/event/:eventId",
   requireAuth,
+  createMessageValidator,
+  validate,
   createMessage
 );
 
@@ -32,6 +40,8 @@ router.post(
 router.delete(
   "/:id",
   requireAuth,
+  messageIdParamValidator,
+  validate,
   deleteMessage
 );
 

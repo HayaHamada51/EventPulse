@@ -114,12 +114,8 @@ const updateEventValidator = [
     .withMessage("Capacity must be a positive integer"),
 ];
 
-// =========================
-// Registration Validators
-// =========================
-
-const registrationValidator = [
-  body("eventId")
+const eventIdParamValidator = [
+  param("id")
     .isMongoId()
     .withMessage("Event ID must be a valid MongoId"),
 ];
@@ -136,9 +132,7 @@ const createCategoryValidator = [
 
   body("description")
     .optional()
-    .trim()
-    .notEmpty()
-    .withMessage("Description cannot be empty"),
+    .trim(),
 ];
 
 const updateCategoryValidator = [
@@ -154,45 +148,86 @@ const updateCategoryValidator = [
 
   body("description")
     .optional()
+    .trim(),
+];
+
+const categoryIdParamValidator = [
+  param("id")
+    .isMongoId()
+    .withMessage("Category ID must be a valid MongoId"),
+];
+
+// =========================
+// Registration Validators
+// =========================
+
+const registrationValidator = [
+  body("eventId")
+    .isMongoId()
+    .withMessage("Event ID must be a valid MongoId"),
+];
+
+const registrationIdParamValidator = [
+  param("id")
+    .isMongoId()
+    .withMessage("Registration ID must be a valid MongoId"),
+];
+
+// =========================
+// Message Validators
+// =========================
+
+const createMessageValidator = [
+  param("eventId")
+    .isMongoId()
+    .withMessage("Event ID must be a valid MongoId"),
+
+  body("text")
     .trim()
     .notEmpty()
-    .withMessage("Description cannot be empty"),
+    .withMessage("Message text is required"),
+];
+
+const eventIdParamOnlyValidator = [
+  param("eventId")
+    .isMongoId()
+    .withMessage("Event ID must be a valid MongoId"),
+];
+
+const messageIdParamValidator = [
+  param("id")
+    .isMongoId()
+    .withMessage("Message ID must be a valid MongoId"),
 ];
 
 // =========================
 // Announcement Validators
 // =========================
 
-const announcementValidator = [
+const createAnnouncementValidator = [
   body("eventId")
     .isMongoId()
-    .withMessage("Event ID must be a valid MongoId"),
+    .withMessage("Valid eventId is required"),
 
-  body("content")
+  body("text")
     .trim()
     .notEmpty()
-    .withMessage("Announcement content is required"),
-
-  body("content")
-    .isLength({ max: 1000 })
-    .withMessage("Announcement content cannot exceed 1000 characters"),
+    .withMessage("Announcement text is required"),
 ];
-
-// =========================
-// Export
-// =========================
 
 module.exports = {
   registerValidator,
   loginValidator,
-
   createEventValidator,
   updateEventValidator,
-
-  registrationValidator,
-
+  eventIdParamValidator,
   createCategoryValidator,
   updateCategoryValidator,
-
-  announcementValidator,
+  categoryIdParamValidator,
+  registrationValidator,
+  registrationIdParamValidator,
+  createMessageValidator,
+  eventIdParamOnlyValidator,
+  messageIdParamValidator,
+  createAnnouncementValidator,
 };

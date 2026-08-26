@@ -13,32 +13,33 @@ const {
 const validate = require("../middleware/validate");
 
 const {
-  announcementValidator,
+  createAnnouncementValidator,
+  eventIdParamOnlyValidator,
 } = require("../middleware/validators");
 
 const router = express.Router();
 
 // =========================
-// Create Announcement
-// Admin only
+// Create Announcement (admin only)
 // =========================
 
 router.post(
   "/",
   requireAuth,
   requireRole("admin"),
-  announcementValidator,
+  createAnnouncementValidator,
   validate,
   createAnnouncement
 );
 
 // =========================
-// Get Announcement History
-// Public
+// Get Announcement History (public)
 // =========================
 
 router.get(
   "/:eventId",
+  eventIdParamOnlyValidator,
+  validate,
   getAnnouncements
 );
 
