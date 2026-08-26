@@ -139,13 +139,13 @@ npm run seed
 
 ### Register
 
-```text
+```http
 POST /api/auth/register
 ```
 
 ### Login
 
-```text
+```http
 POST /api/auth/login
 ```
 
@@ -153,7 +153,7 @@ Login returns a JWT token containing the authenticated user's ID and role.
 
 Protected endpoints require:
 
-```text
+```http
 Authorization: Bearer <JWT_TOKEN>
 ```
 
@@ -161,7 +161,7 @@ Authorization: Bearer <JWT_TOKEN>
 
 ### Create Event
 
-```text
+```http
 POST /api/events
 ```
 
@@ -169,11 +169,11 @@ Admin authentication required.
 
 ### Get Events
 
-```text
+```http
 GET /api/events
 ```
 
-Supports:
+Supports pagination:
 
 ```text
 ?page=1&limit=10
@@ -207,13 +207,13 @@ or:
 
 ### Get Event by ID
 
-```text
+```http
 GET /api/events/:id
 ```
 
 ### Update Event
 
-```text
+```http
 PATCH /api/events/:id
 ```
 
@@ -221,7 +221,7 @@ Admin authentication required.
 
 ### Delete Event
 
-```text
+```http
 DELETE /api/events/:id
 ```
 
@@ -231,7 +231,7 @@ Admin authentication required.
 
 ### Register for an Event
 
-```text
+```http
 POST /api/registrations
 ```
 
@@ -239,13 +239,13 @@ Requires an authenticated attendee.
 
 ### Get My Registrations
 
-```text
+```http
 GET /api/registrations/my
 ```
 
 ### Cancel Registration
 
-```text
+```http
 DELETE /api/registrations/:id
 ```
 
@@ -257,7 +257,7 @@ The API prevents duplicate registrations and rejects registrations when the even
 
 Category endpoints are available under:
 
-```text
+```http
 /api/categories
 ```
 
@@ -316,13 +316,63 @@ https://eventpulse-api-virid.vercel.app/api-docs
 
 The API is deployed using Vercel and uses MongoDB Atlas as the cloud database.
 
-Live API:
+### Live API
 
 https://eventpulse-api-virid.vercel.app/
 
-Health check:
+### Health Check
 
 https://eventpulse-api-virid.vercel.app/health
+
+The health endpoint is provided to verify that the API server is running and that the database connection is available.
+
+## Git Workflow
+
+The project follows a structured Git workflow using feature branches and release management.
+
+### Main Branch
+
+The final stable version of the project is maintained on the `main` branch.
+
+### Release Branch
+
+The release version was prepared on:
+
+```text
+feature/release-v1.0.0
+```
+
+### Release Tag
+
+The final release is tagged as:
+
+```text
+v1.0.0
+```
+
+### Commit Convention
+
+The project follows Conventional Commits style, including:
+
+```text
+feat:
+fix:
+docs:
+```
+
+Examples:
+
+```text
+feat: add event registration system
+fix: resolve MongoDB connection for Vercel
+docs: complete README documentation
+```
+
+### Pull Request
+
+The release branch is submitted through an open Pull Request targeting the `main` branch.
+
+The Pull Request describes the final EventPulse API release and its implemented features.
 
 ## Security
 
@@ -333,8 +383,6 @@ The `.env` file is ignored by Git.
 ## Author
 
 Haya Hamada
-
-ID:30901051501383
 
 GitHub:
 
